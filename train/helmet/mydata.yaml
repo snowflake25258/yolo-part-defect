@@ -1,0 +1,9 @@
+path: D:/code/yolov10/yolov10-main/anquanmao
+train: D:/code/yolov10/yolov10-main/anquanmao/images/train
+val: D:/code/yolov10/yolov10-main/anquanmao/images/val
+test: D:/code/yolov10/yolov10-main/anquanmao/images/test
+
+names:
+  0: helmet
+  1: head
+nc: 2
