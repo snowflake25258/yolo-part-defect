@@ -18,7 +18,7 @@ import os  # 文件路径处理
 # 默认模型：本机训练好的 best.pt（相对本文件定位，换电脑不用改路径）
 DEFAULT_MODEL = os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                 "..", "datasets_new", "runs", "detect", "train", "weights", "best.pt")
+                 "..", "runs", "part-defect", "weights", "best.pt")
 )
 
 

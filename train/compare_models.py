@@ -2,39 +2,33 @@
 """同一标注数据集下，对比不同 YOLO 版本的训练/推理表现（CPU 可跑）。
 
 做了什么
-1. 检查数据集标签格式（YOLOv2/v3 时代就是 cls cx cy w h 归一化 txt，v10 直接复用）
+1. 检查数据集标签格式（cls cx cy w h 归一化 txt，v8 / v10 都能直接用）
 2. 用同一份数据、同样的超参分别训练 YOLOv8n 与 YOLOv10n
 3. 汇总 mAP50 / mAP50-95 / P / R / 参数量 / GFLOPs / 推理耗时
-4. 输出 runs/compare/对比结果.csv 和 MODEL_COMPARISON.md
+4. 输出 runs/compare/对比结果.csv 与 docs/MODEL_COMPARISON_AUTO.md
 
 用法：
-    cd D:\\PycharmProjects\\newYOLO
-    .\\.venv\\Scripts\\python.exe compare_models.py
+    python train/compare_models.py                 # 默认 5 epoch，够看出趋势
+    python train/compare_models.py --epochs 30     # 想下结论就把轮次拉长
 """
+import argparse
 import glob
 import os
-import sys
 import time
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ROOT)  # 让 import ultralytics 命中项目里改过的 v10 版
+import pandas as pd
+from ultralytics import YOLO, YOLOv10
 
-import pandas as pd  # noqa: E402
-from ultralytics import YOLO  # noqa: E402
-
-DATA = os.path.join(ROOT, "datasets_new", "mydata.yaml")
-OUT = os.path.join(ROOT, "runs", "compare")
-REPORT = os.path.join(ROOT, "MODEL_COMPARISON.md")
-CSV_OUT = os.path.join(OUT, "对比结果.csv")
-
-EPOCHS = 5
-IMGSZ = 320
-BATCH = 8
-SEED = 0
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "part-defect" / "data.yaml"
+OUT = ROOT / "runs" / "compare"
+REPORT = ROOT / "docs" / "MODEL_COMPARISON_AUTO.md"
+CSV_OUT = OUT / "对比结果.csv"
 
 MODELS = [
-    ("YOLOv8n", os.path.join(ROOT, "ultralytics", "cfg", "models", "v8", "yolov8n.yaml")),
-    ("YOLOv10n", os.path.join(ROOT, "datasets_new", "yolov10n.yaml")),
+    ("YOLOv8n", "yolov8n.pt", "v8"),
+    ("YOLOv10n", "yolov10n.pt", "v10"),
 ]
 
 
@@ -42,7 +36,7 @@ def check_dataset():
     """统计标签：类别分布 + 每个文件是否是 5 列归一化格式。"""
     counts, files, bad = {}, 0, 0
     for split in ("train", "val"):
-        for f in glob.glob(os.path.join(ROOT, "datasets_new", "labels", split, "*.txt")):
+        for f in glob.glob(str(DATA.parent / "labels" / split / "*.txt")):
             files += 1
             for line in open(f, encoding="utf-8"):
                 parts = line.split()
@@ -66,42 +60,45 @@ def measure_speed(model, image, rounds=10):
     return (time.perf_counter() - t0) / rounds * 1000
 
 
-def train_one(name, cfg):
+def build(kind, weights):
+    """v8 用 YOLO 类；v10 权重必须用 YOLOv10 类加载。"""
+    return YOLO(weights) if kind == "v8" else YOLOv10(weights)
+
+
+def train_one(name, weights, kind, epochs, imgsz, batch, seed):
     print(f"\n=== 训练 {name} ===", flush=True)
-    model = YOLO(cfg)
+    model = build(kind, weights)
     t0 = time.perf_counter()
     model.train(
-        data=DATA,
-        epochs=EPOCHS,
-        imgsz=IMGSZ,
-        batch=BATCH,
-        seed=SEED,
+        data=str(DATA),
+        epochs=epochs,
+        imgsz=imgsz,
+        batch=batch,
+        seed=seed,
         deterministic=True,
         workers=0,
         plots=False,
         val=True,
-        project=OUT,
+        project=str(OUT),
         name=name,
         exist_ok=True,
         verbose=False,
     )
     train_min = (time.perf_counter() - t0) / 60
 
-    csv_path = os.path.join(OUT, name, "results.csv")
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(OUT / name / "results.csv")
     df.columns = [c.strip() for c in df.columns]
     best = df.loc[df["metrics/mAP50-95(B)"].idxmax()]
 
-    # 参数量 / GFLOPs
     params = sum(p.numel() for p in model.model.parameters()) / 1e6
     try:
         from ultralytics.utils.torch_utils import get_flops
 
-        flops = get_flops(model.model, imgsz=IMGSZ)
+        flops = get_flops(model.model, imgsz=imgsz)
     except Exception:
         flops = float("nan")
 
-    img = glob.glob(os.path.join(ROOT, "datasets_new", "images", "test", "*.bmp"))[0]
+    img = sorted(glob.glob(str(DATA.parent / "images" / "test" / "*.jpg")))[0]
     ms = measure_speed(model, img)
 
     row = {
@@ -114,29 +111,31 @@ def train_one(name, cfg):
         "Recall": round(float(best["metrics/recall(B)"]), 4),
         "单张推理(ms)": round(ms, 1),
         "训练耗时(min)": round(train_min, 1),
-        "权重": os.path.join("runs", "compare", name, "weights", "best.pt"),
     }
-    print(f"    {name}: mAP50={row['mAP50']}  mAP50-95={row['mAP50-95']}  "
-          f"{row['单张推理(ms)']} ms/img  {train_min:.1f} min", flush=True)
+    print(
+        f"    {name}: mAP50={row['mAP50']}  mAP50-95={row['mAP50-95']}  "
+        f"{row['单张推理(ms)']} ms/img  {train_min:.1f} min",
+        flush=True,
+    )
     return row
 
 
-def write_report(rows, ds_info):
+def write_report(rows, ds_info, epochs, imgsz, batch, seed):
     files, counts, bad = ds_info
-    os.makedirs(OUT, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
     df.to_csv(CSV_OUT, index=False, encoding="utf-8-sig")
 
     names = [r["模型"] for r in rows]
     lines = [
-        "# 同数据集下 YOLOv8n / YOLOv10n 性能对比",
+        "# 同数据集下 YOLOv8n / YOLOv10n 性能对比（自动生成）",
         "",
-        f"训练环境：CPU（i9-13900H，20 线程），PyTorch 2.0.1+cpu，ultralytics 8.1.34（THU-MIG v10 版）",
-        f"训练设置：epochs={EPOCHS}，imgsz={IMGSZ}，batch={BATCH}，seed={SEED}，两模型完全一致，均为从零训练",
+        "训练环境：CPU，PyTorch + ultralytics（THU-MIG v10 版）",
+        f"训练设置：epochs={epochs}，imgsz={imgsz}，batch={batch}，seed={seed}，两模型完全一致，均为从零训练",
         "",
         "## 数据集",
         "",
-        f"- 标签文件 {files} 个（train+val），格式 `cls cx cy w h`（归一化），与 YOLOv2/v3 完全同构，v10 直接复用",
+        f"- 标签文件 {files} 个（train+val），格式 `cls cx cy w h`（归一化）",
         f"- 类别框数量：{counts}",
         f"- 格式异常行：{bad}",
         "",
@@ -149,19 +148,17 @@ def write_report(rows, ds_info):
         lines.append(f"| {key} | " + " | ".join(str(r.get(key)) for r in rows) + " |")
     lines += [
         "",
-        f"原始数据：`{os.path.relpath(CSV_OUT, ROOT)}`　训练日志：`runs/compare/<模型名>/results.csv`",
+        f"原始数据：`{CSV_OUT.relative_to(ROOT)}`　训练日志：`runs/compare/<模型名>/results.csv`",
         "",
         "## 结论怎么看",
         "",
         "- 两个模型吃的是同一份数据、同样的 epoch 数和输入尺寸，差异只来自网络结构，可以直接横向比。",
-        "- 5 个 epoch 在 CPU 上只能看出“趋势”，绝对值偏低（从零训练 + 小 epoch），不能说谁更适合上线。",
-        "- v10 的结构优势（SCDown / PSA / 无 NMS 的一对一头）体现在“同精度下更快”或“同速度下更准”，"
-        "需要把 epoch 拉长（30~100）才能看出来。",
+        "- 小轮次（5 epoch）只能看趋势，绝对值偏低，不足以判断谁该上线。",
+        "- 拉长到 30~100 epoch 才能看出 v10 的结构收益（同精度更快 / 同速度更准）。",
     ]
-    with open(REPORT, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    REPORT.write_text("\n".join(lines), encoding="utf-8")
     print(f"\n报告已写入：{REPORT}")
-    return df
 
 
 def write_chart(df):
@@ -180,17 +177,24 @@ def write_chart(df):
         for i, v in enumerate(df[col]):
             ax.text(i, v, f"{v:g}", ha="center", va="bottom", fontsize=9)
     fig.tight_layout()
-    path = os.path.join(OUT, "compare_chart.png")
+    path = OUT / "compare_chart.png"
     fig.savefig(path, dpi=130)
     print(f"图表已写入：{path}")
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", type=int, default=5)
+    ap.add_argument("--imgsz", type=int, default=320)
+    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
     ds = check_dataset()
     print(f"数据集：{ds[0]} 个标签文件，类别框数 {ds[1]}，异常行 {ds[2]}", flush=True)
-    rows = [train_one(name, cfg) for name, cfg in MODELS]
-    df = write_report(rows, ds)
-    write_chart(df)
+    rows = [train_one(n, w, k, args.epochs, args.imgsz, args.batch, args.seed) for n, w, k in MODELS]
+    write_report(rows, ds, args.epochs, args.imgsz, args.batch, args.seed)
+    write_chart(pd.DataFrame(rows))
 
 
 if __name__ == "__main__":

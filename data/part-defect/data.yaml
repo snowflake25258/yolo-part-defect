@@ -1,0 +1,11 @@
+# 由 tools/prepare_dataset.py 生成
+# 路径相对本文件，直接用 `yolo detect train data=<本文件>` 即可
+train: images/train
+val: images/val
+test: images/test
+
+nc: 3
+names:
+  0: Pass
+  1: Outer broken
+  2: Fixed plate broken
