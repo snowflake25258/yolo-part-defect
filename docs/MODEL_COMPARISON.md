@@ -22,9 +22,9 @@
 | 单张推理(ms) | 54.2 | 90.6 |
 | 训练耗时(min) | 7.4 | 10.1 |
 
-原始数据：`runs/compare/对比结果.csv`　训练日志：`runs/compare/<模型名>/results.csv`
+原始数据：`docs/logs/compare/对比结果.csv`　训练日志：`runs/compare/<模型名>/results.csv`
 
-![](runs/compare/compare_chart.png)
+![](logs/compare/compare_chart.png)
 
 ## 结论怎么看
 
@@ -39,10 +39,9 @@
 
 ## 复现方式
 
-```bat
-cd /d D:\PycharmProjects\newYOLO
-set PYTHONPATH=D:\PycharmProjects\newYOLO
-.\.venv\Scripts\python.exe compare_models.py
+```bash
+# 在仓库根目录执行；数据用仓库自带的 data/part-defect（640 长边 JPEG）
+python train/compare_models.py --epochs 5 --imgsz 320
 ```
 
-改 `compare_models.py` 顶部的 `EPOCHS / IMGSZ / MODELS` 就能换模型（如 yolov8s、yolov10s）或加大轮数。
+改 `train/compare_models.py` 里的 `MODELS` 与命令行参数 `--epochs / --imgsz` 就能换模型（如 yolov8s、yolov10s）或加大轮数。

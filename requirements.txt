@@ -1,4 +1,10 @@
-ultralytics==8.1.34
+# YOLOv10 的 YOLOv10 类不在 PyPI 版 ultralytics 里，两种装法都支持：
+#   A) 清华团队 fork（推荐，代码里的 YOLOv10.from_pretrained 就是它提供的）
+#      pip install "ultralytics @ git+https://github.com/THU-MIG/yolov10.git"
+#   B) 新版 ultralytics（>=8.2 能直接加载 yolov10*.pt）
+ultralytics>=8.2
 torch>=2.0
 opencv-python>=4.8
 PyQt5>=5.15
+pandas>=2.0
+matplotlib>=3.7

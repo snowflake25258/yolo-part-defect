@@ -18,7 +18,12 @@ import time
 from pathlib import Path
 
 import pandas as pd
-from ultralytics import YOLO, YOLOv10
+from ultralytics import YOLO
+try:
+    from ultralytics import YOLOv10   # 装了 THU-MIG 的 v10 fork（提供 YOLOv10 类）
+except ImportError:                  # 只用 PyPI 新版 ultralytics 时，用它加载 yolov10*.pt
+    from ultralytics import YOLO as YOLOv10
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "part-defect" / "data.yaml"

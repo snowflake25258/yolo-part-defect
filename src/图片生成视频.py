@@ -182,8 +182,12 @@ def create_sliding_video(image_folder, output_video="output_slide.mp4",
 
 if __name__ == "__main__":
     # ==================== 配置参数 ====================
-    IMAGE_FOLDER = r"D:\PycharmProjects\newYOLO\lingjianjiance\tu"  # 替换为你的图片文件夹路径
-    OUTPUT_VIDEO = "test_video.mp4"  # 若输出文件名
+    # 默认用仓库自带的测试集；想换目录就传参：python src/图片生成视频.py <图片目录> <输出视频>
+    _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    IMAGE_FOLDER = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        _ROOT, "data", "part-defect", "images", "test"
+    )
+    OUTPUT_VIDEO = sys.argv[2] if len(sys.argv) > 2 else "test_video.mp4"
     TARGET_HEIGHT = 720
     SLIDE_SPEED = 6  # 建议先降速测试：改为2
     FPS = 30

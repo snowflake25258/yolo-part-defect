@@ -47,6 +47,20 @@ python tools/prepare_dataset.py --src <原始数据集根目录> \
 
 5 个 epoch 的对照实验**不足以判断哪个版本更好**：两条曲线都还在上升，v10 的双分配头（one-to-many + one-to-one）需要更多轮次才学得出来，无 NMS 的省时也要在 GPU 与充分训练后才体现。所以报告里写的是「小轮次下 v8n 更易收敛」，而不是「v10 更差」。完整数据见 [`docs/MODEL_COMPARISON.md`](docs/MODEL_COMPARISON.md)。
 
+## 实验记录（数字都能核对）
+
+原始训练产物都放进仓库了，README 里写的指标可以逐条对回去：
+
+| 文件 | 内容 |
+|---|---|
+| `docs/logs/part-defect-300e/results.csv` | 300 epoch 逐轮指标，最后一轮 mAP50 = 0.9915（正文引用的就是这个值） |
+| `docs/logs/part-defect-300e/args.yaml` | 这次训练的完整超参：imgsz 640、batch 4、lr0 0.001、300 epochs |
+| `docs/logs/compare/对比结果.csv` | YOLOv8n / YOLOv10n 对照汇总（含参数量、GFLOPs、推理耗时） |
+| `docs/logs/compare/compare_chart.png` | 对照实验柱状图 |
+| `docs/logs/helmet-10e/results.csv` | 安全帽迁移实验 10 epoch 指标（mAP50 0.755） |
+
+`args.yaml` 里保留的是当时训练的原始绝对路径（`D:\code\...`），只作记录，不影响复现——复现请用 `data/part-defect/data.yaml`。
+
 ## 目录
 
 ```
@@ -71,6 +85,7 @@ docs/
 ```bash
 pip install -r requirements.txt
 
+pip install -r requirements.txt           # 0) 依赖（YOLOv10 的装法见文件内注释）
 python train/check_env.py                 # 1) 环境自检
 python train/train.py --epochs 50         # 2) 训练（CPU 也能跑，慢）
 python train/predict.py --source data/part-defect/images/test   # 3) 批量推理

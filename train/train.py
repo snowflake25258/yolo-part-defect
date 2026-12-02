@@ -12,7 +12,11 @@ CPU 也能跑，只是慢：i9-13900H 上 300 epoch 大约要 10 小时；有 GP
 import argparse
 from pathlib import Path
 
-from ultralytics import YOLOv10
+try:
+    from ultralytics import YOLOv10   # 装了 THU-MIG 的 v10 fork（提供 YOLOv10 类）
+except ImportError:                  # 只用 PyPI 新版 ultralytics 时，用它加载 yolov10*.pt
+    from ultralytics import YOLO as YOLOv10
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +32,10 @@ def main():
     args = ap.parse_args()
 
     # v10 的权重不是 ultralytics 官方发布，要用 YOLOv10 这个类加载
-    model = YOLOv10.from_pretrained(args.weights)
+    try:
+        model = YOLOv10.from_pretrained(args.weights)
+    except AttributeError:
+        model = YOLOv10(args.weights)
     model.train(
         data=args.data,
         epochs=args.epochs,
